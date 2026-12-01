@@ -23,8 +23,9 @@ jobs:
           sudo apt-get install -y \
             build-essential cmake ninja-build pkg-config git curl \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
-            libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libdrm-dev \
-            libgbm-dev libgl1-mesa-dev libegl1-mesa-dev libasound2-dev libpulse-dev \
+            libxi-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev \
+            libdecor-0-dev libdrm-dev libgbm-dev libgl1-mesa-dev libegl1-mesa-dev \
+            libasound2-dev libpulse-dev libdbus-1-dev libudev-dev \
             libfreetype-dev libharfbuzz-dev \
             libarchive-dev libmupdf-dev \
             libpng-dev libjpeg-turbo8-dev libwebp-dev libavif-dev \
