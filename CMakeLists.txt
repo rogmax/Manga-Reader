@@ -56,6 +56,7 @@ add_subdirectory(decoders/gif)
 add_executable(manga_reader
     src/main.c
     src/app/app_controller.c
+    src/app/linux_integration.c
     src/core/plugin_manager.c
     src/core/archive_manager.c
     src/core/gallery_manager.c
