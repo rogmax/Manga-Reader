@@ -1,4 +1,5 @@
-find_package(WebP CONFIG QUIET)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WEBP REQUIRED libwebp libwebpdemux)
 
 add_library(decoder_webp MODULE webp_decoder.c)
 
@@ -16,16 +17,9 @@ foreach(OUTPUTCONFIG ${CMAKE_CONFIGURATION_TYPES})
     )
 endforeach()
 
-if(WebP_FOUND)
-    target_link_libraries(decoder_webp
-        PRIVATE image_plugin_api
-        PRIVATE WebP::webp
-    )
-else()
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp)
-    target_link_libraries(decoder_webp
-        PRIVATE image_plugin_api
-        PRIVATE PkgConfig::WEBP
-    )
-endif()
+target_include_directories(decoder_webp PRIVATE ${WEBP_INCLUDE_DIRS})
+target_link_directories(decoder_webp PRIVATE ${WEBP_LIBRARY_DIRS})
+target_link_libraries(decoder_webp
+    PRIVATE image_plugin_api
+    PRIVATE ${WEBP_LIBRARIES}
+)

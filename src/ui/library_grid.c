@@ -216,18 +216,22 @@ static uint8_t *extract_cover_thumbnail(
         }
     }
 
-    // 2. Respaldo solo si el archivo tenía la extensión falsa (ej. WebP guardado como .jpg)
+    // 2. Respaldo inteligente por Magic Bytes (O(1)): solo invoca el plugin real si la firma coincide
     if (!used)
     {
-        for (int i = 0; i < pm->count; i++)
+        const char *magic_ext = plugin_manager_detect_magic_ext(raw_data, raw_size);
+        if (magic_ext)
         {
-            if (pm->items[i].handle)
+            for (int i = 0; i < pm->count; i++)
             {
-                DecodeMemoryFn mem_fn = (DecodeMemoryFn)SDL_LoadFunction(pm->items[i].handle, "plugin_decode_memory");
-                if (mem_fn && mem_fn(raw_data, raw_size, &img) && img.pixels)
+                if (pm->items[i].handle && SDL_strcasestr(pm->items[i].extensions, magic_ext) != NULL)
                 {
-                    used = &pm->items[i];
-                    break;
+                    DecodeMemoryFn mem_fn = (DecodeMemoryFn)SDL_LoadFunction(pm->items[i].handle, "plugin_decode_memory");
+                    if (mem_fn && mem_fn(raw_data, raw_size, &img) && img.pixels)
+                    {
+                        used = &pm->items[i];
+                        break;
+                    }
                 }
             }
         }

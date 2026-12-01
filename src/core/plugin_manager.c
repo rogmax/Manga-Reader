@@ -282,3 +282,34 @@ SDL_Texture* plugin_manager_load_texture(
     SDL_free(file_data);
     return tex;
 }
+const char *plugin_manager_detect_magic_ext(const uint8_t *data, size_t size) {
+    if (!data || size < 12) return NULL;
+
+    // PNG: 89 50 4E 47 0D 0A 1A 0A
+    if (memcmp(data, "\x89PNG\r\n\x1a\n", 8) == 0) return "png";
+
+    // JPEG: FF D8 FF
+    if (data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF) return "jpg";
+
+    // WebP: "RIFF" .... "WEBP"
+    if (memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "WEBP", 4) == 0) return "webp";
+
+    // GIF: "GIF87a" o "GIF89a"
+    if (memcmp(data, "GIF87a", 6) == 0 || memcmp(data, "GIF89a", 6) == 0) return "gif";
+
+    // BMP: "BM"
+    if (data[0] == 'B' && data[1] == 'M') return "bmp";
+
+    // TIFF: "II*\0" (little-endian) o "MM\0*" (big-endian)
+    if ((data[0] == 'I' && data[1] == 'I' && data[2] == 0x2A && data[3] == 0x00) ||
+        (data[0] == 'M' && data[1] == 'M' && data[2] == 0x00 && data[3] == 0x2A)) return "tiff";
+
+    // JPEG XL: codestream (FF 0A) o contenedor ISOBMFF (00 00 00 0C 4A 58 4C 20)
+    if ((data[0] == 0xFF && data[1] == 0x0A) ||
+        memcmp(data, "\x00\x00\x00\x0C\x4A\x58\x4C\x20", 8) == 0) return "jxl";
+
+    // AVIF: caja ISOBMFF "ftypavif" o "ftypavis" en bytes 4..11
+    if (memcmp(data + 4, "ftypavif", 8) == 0 || memcmp(data + 4, "ftypavis", 8) == 0) return "avif";
+
+    return NULL; // No es ninguno de los 8 formatos soportados (archivo corrupto o basura)
+}

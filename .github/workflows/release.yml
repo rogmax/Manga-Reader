@@ -129,17 +129,6 @@ jobs:
             Manga-Reader-Linux-x86_64.AppImage
             Manga-Reader-Linux-x64.tar.gz
 
- 
-      - name: Package portable archive
-        run: |
-          tar -czvf Manga-Reader-Linux-x64.tar.gz "Manga-Reader-Linux"
-
-      - name: Upload to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: Manga-Reader-Linux-x64.tar.gz
-
   build-windows:
     runs-on: windows-latest
     defaults:

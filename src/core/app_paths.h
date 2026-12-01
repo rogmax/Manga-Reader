@@ -2,7 +2,6 @@
 #define APP_PATHS_H
 
 #include <SDL3/SDL.h>
-#include "include/app_paths.h"
 #include <stddef.h>
 
 /* Ruta de recursos de solo lectura (assets/, plugins/)

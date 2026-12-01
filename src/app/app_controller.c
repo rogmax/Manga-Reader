@@ -1,4 +1,5 @@
 #include "app/app_controller.h"
+#include "app/linux_integration.h"
 #include "ui/cascade_view.h"
 #include "ui/text.h"
 #include "core/app_config.h"
@@ -121,6 +122,10 @@ bool app_init(AppController *app)
         return false;
     }
 
+    #ifdef __linux__
+        linux_integration_init(app->window, &app->plugins);
+    #endif
+
     app->renderer = SDL_CreateRenderer(app->window, NULL);
     if (!app->renderer)
     {
@@ -198,7 +203,6 @@ static bool dir_has_subdirectories(const char *dir_path)
             SDL_snprintf(full, sizeof(full), "%s%s", dir_path, items[i]);
         else
             SDL_snprintf(full, sizeof(full), "%s/%s", dir_path, items[i]);
-
         SDL_PathInfo info;
         if (SDL_GetPathInfo(full, &info) && info.type == SDL_PATHTYPE_DIRECTORY)
         {

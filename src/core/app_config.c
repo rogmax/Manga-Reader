@@ -1,4 +1,5 @@
 #include "core/app_config.h"
+#include "core/app_paths.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +29,9 @@ static void json_write_escaped_string(FILE *f, const char *str) {
     for (const char *p = str; *p; p++) {
         if (*p == '\\') fputs("\\\\", f);
         else if (*p == '"') fputs("\\\"", f);
+        else if (*p == '\n') fputs("\\n", f);
+        else if (*p == '\r') fputs("\\r", f);
+        else if (*p == '\t') fputs("\\t", f);
         else fputc(*p, f);
     }
     fputc('"', f);
@@ -168,7 +172,9 @@ bool app_config_find_fallback_asset(char *out_path, size_t max_len) {
         if (files) {
             for (int i = 0; i < count; i++) {
                 if (SDL_strcasecmp(files[i], "folder.png") != 0 &&
-                    SDL_strcasecmp(files[i], "up.png") != 0) {
+                    SDL_strcasecmp(files[i], "up.png") != 0 &&
+                    SDL_strcasecmp(files[i], "icon.png") != 0)
+                {
                     SDL_snprintf(out_path, max_len, "%s/%s", assets_dir, files[i]);
                     SDL_free(files);
                     return true;

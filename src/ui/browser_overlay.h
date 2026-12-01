@@ -6,7 +6,7 @@
 #include "core/plugin_manager.h"
 #include "core/archive_manager.h"
 
-#define BROWSER_MAX_PATH 1024
+#define BROWSER_MAX_PATH 2048
 
 typedef enum {
     ENTRY_PARENT_DIR,   // ".."

@@ -34,6 +34,9 @@ SDL_Texture* plugin_manager_load_texture(
 // Verifica si la extensión del archivo coincide con algún plugin cargado
 bool plugin_manager_supports_file(PluginManager *pm, const char *filepath);
 
+// Verifica si el archivo no es corrupto o malicioso
+const char *plugin_manager_detect_magic_ext(const uint8_t *data, size_t size);
+
 // Decodifica una imagen desde un buffer en memoria RAM (usado para tomos .cbz/.cbr)
 SDL_Texture* plugin_manager_load_texture_from_memory(
     PluginManager *pm,
