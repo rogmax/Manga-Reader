@@ -1,0 +1,29 @@
+# Carpetas de compilación y empaquetado portable
+build/
+build-*/
+dist/
+Manga Reader_v*/
+Manga Reader_Linux_v*/
+
+# Binarios y librerías compiladas
+*.exe
+*.dll
+*.so
+*.so.*
+*.dylib
+*.o
+*.obj
+*.a
+*.lib
+*.res
+
+# Configuración y caché local de usuario
+config.json
+launch.json
+TempCache/
+
+# Entornos y editores (VS Code, CLion, Visual Studio)
+.vscode/
+.idea/
+.vs/
+CMakeUserPresets.json
