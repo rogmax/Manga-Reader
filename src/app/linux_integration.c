@@ -1,5 +1,5 @@
 #include "app/linux_integration.h"
-
+#include "ui/browser_overlay.h"
 #ifdef __linux__
 #include <stdio.h>
 #include <string.h>

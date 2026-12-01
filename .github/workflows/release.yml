@@ -163,11 +163,21 @@ jobs:
 
       - name: Configure, Build and Install Manga Reader
         run: |
+          UCRT_WIN=$(cygpath -m /ucrt64/bin)
           export PATH="/ucrt64/bin:$PATH"
-          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$UCRT_WIN"
           cmake --build build-release
           cmake --install build-release --prefix "Manga-Reader-Windows"
+
+          # Respaldo directo: copia todas las DLL de UCRT64 requeridas por el .exe y los plugins
+          mkdir -p "Manga-Reader-Windows/libs"
+          ldd Manga-Reader-Windows/manga_reader.exe Manga-Reader-Windows/plugins/*.dll \
+
+            | awk '/\/ucrt64\/bin\// {print $3}' | sort -u \
+            | xargs -r -I{} cp -u "{}" "Manga-Reader-Windows/libs/"
+
           cp LICENSE NOTICE.md "Manga-Reader-Windows/"
+          ls -la "Manga-Reader-Windows/libs/"
 
       - name: Package Windows ZIP
         shell: pwsh
