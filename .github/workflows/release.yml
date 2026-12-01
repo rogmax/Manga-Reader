@@ -161,6 +161,7 @@ jobs:
             mingw-w64-ucrt-x86_64-libtiff
             mingw-w64-ucrt-x86_64-giflib
 
+
       - name: Configure, Build and Install Manga Reader
         run: |
           UCRT_WIN=$(cygpath -m /ucrt64/bin)
@@ -169,12 +170,20 @@ jobs:
           cmake --build build-release
           cmake --install build-release --prefix "Manga-Reader-Windows"
 
-          # Respaldo directo: copia todas las DLL de UCRT64 requeridas por el .exe y los plugins
+          # Copia todas las DLL de UCRT64 requeridas por el .exe y los plugins
           mkdir -p "Manga-Reader-Windows/libs"
-          ldd Manga-Reader-Windows/manga_reader.exe Manga-Reader-Windows/plugins/*.dll \
+          ldd Manga-Reader-Windows/manga_reader.exe Manga-Reader-Windows/plugins/*.dll | awk '/\/ucrt64\/bin\// {print $3}' | sort -u | xargs -r -I{} cp -u "{}" "Manga-Reader-Windows/libs/"
 
-            | awk '/\/ucrt64\/bin\// {print $3}' | sort -u \
-            | xargs -r -I{} cp -u "{}" "Manga-Reader-Windows/libs/"
+          # Regenera libs.manifest con todas las DLLs presentes en libs/
+          {
+            echo '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            echo '<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">'
+            echo '  '
+            for dll in Manga-Reader-Windows/libs/*.dll; do
+              [ -f "$dll" ] && echo "  <file name=\"$(basename "$dll")\"/>"
+            done
+            echo '</assembly>'
+          } > "Manga-Reader-Windows/libs/libs.manifest"
 
           cp LICENSE NOTICE.md "Manga-Reader-Windows/"
           ls -la "Manga-Reader-Windows/libs/"
