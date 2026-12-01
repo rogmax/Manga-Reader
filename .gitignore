@@ -20,6 +20,7 @@ Manga Reader_Linux_v*/
 # Configuración y caché local de usuario
 config.json
 launch.json
+realese.txt
 TempCache/
 
 # Entornos y editores (VS Code, CLion, Visual Studio)
