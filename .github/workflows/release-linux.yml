@@ -28,7 +28,7 @@ jobs:
             libfreetype-dev libharfbuzz-dev \
             libarchive-dev libmupdf-dev \
             libpng-dev libjpeg-turbo8-dev libwebp-dev libavif-dev \
-            libtiff-dev libgif-dev libbrotli-dev liblcms2-dev libhwy-dev
+            libtiff-dev libgif-dev libbrotli-dev liblcms2-dev
 
       - name: Build and install libjxl, SDL3 & SDL3_ttf
         run: |
@@ -39,6 +39,7 @@ jobs:
           JXL_TAG=$(git ls-remote --tags --refs --sort="v:refname" "$JXL_REPO" "v0.11.*" | tail -n1 | sed 's/.*\///')
           echo "Clonando libjxl: $JXL_TAG"
           git clone --depth 1 --branch "$JXL_TAG" "$JXL_REPO" /tmp/libjxl
+          (cd /tmp/libjxl && ./deps.sh)
           cmake -S /tmp/libjxl -B /tmp/libjxl/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TESTING=OFF \
@@ -48,8 +49,7 @@ jobs:
             -DJPEGXL_ENABLE_EXAMPLES=OFF \
             -DJPEGXL_ENABLE_SJPEG=OFF \
             -DJPEGXL_FORCE_SYSTEM_BROTLI=ON \
-            -DJPEGXL_FORCE_SYSTEM_LCMS2=ON \
-            -DJPEGXL_FORCE_SYSTEM_HWY=ON
+            -DJPEGXL_FORCE_SYSTEM_LCMS2=ON
           cmake --build /tmp/libjxl/build
           sudo cmake --install /tmp/libjxl/build
 
