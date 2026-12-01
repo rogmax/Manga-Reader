@@ -28,7 +28,7 @@ static void ensure_dir_recursive(const char *dir_path)
 static void setup_desktop_icon_and_entry(const char *src_icon_path)
 {
     const char *home = SDL_getenv("HOME");
-    if (!home || home == '\0')
+    if (!home || home[0] == '\0')
         return;
 
     // 1. Instalar icono en ~/.local/share/icons/hicolor/256x256/apps/manga-reader.png (solo si no existe)
@@ -58,7 +58,7 @@ static void setup_desktop_icon_and_entry(const char *src_icon_path)
 
     // 2. Si corre como AppImage, registrar/actualizar el .desktop en el menu de aplicaciones
     const char *appimage_path = SDL_getenv("APPIMAGE");
-    if (appimage_path && appimage_path != '\0')
+    if (appimage_path && appimage_path[0] != '\0')
     {
         char apps_dir[BROWSER_MAX_PATH];
         char desktop_file[BROWSER_MAX_PATH];
@@ -105,7 +105,7 @@ void linux_integration_init(SDL_Window *window, PluginManager *pm)
         if (pm->items[i].handle && SDL_strcasestr(pm->items[i].extensions, "png") != NULL)
         {
             ImageBuffer img = {0};
-            if (pm->items[i].decode_file(icon_path, &img) && img.pixels)
+            if (pm->items[i].decode(icon_path, &img) && img.pixels)
             {
                 SDL_Surface *surf = SDL_CreateSurfaceFrom(
                     img.width, img.height,
