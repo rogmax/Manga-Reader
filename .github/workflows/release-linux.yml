@@ -17,13 +17,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential cmake ninja-build pkg-config git \
+            build-essential cmake ninja-build pkg-config git curl \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
             libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libdrm-dev \
             libgbm-dev libgl1-mesa-dev libegl1-mesa-dev libasound2-dev libpulse-dev \
@@ -34,8 +34,10 @@ jobs:
 
       - name: Build and install libjxl, SDL3 & SDL3_ttf
         run: |
-          # 1. libjxl (no disponible en apt de Ubuntu 22.04)
-          git clone --depth 1 --branch v0.11.1 https://github.com /tmp/libjxl
+          set -e
+
+          # 1. libjxl (v0.11.2 es compatible con el libhwy-dev de Ubuntu 22.04)
+          git clone --depth 1 --branch v0.11.2 https://github.com /tmp/libjxl
           cmake -S /tmp/libjxl -B /tmp/libjxl/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TESTING=OFF \
@@ -50,14 +52,18 @@ jobs:
           cmake --build /tmp/libjxl/build
           sudo cmake --install /tmp/libjxl/build
 
-          # 2. SDL3
-          git clone --depth 1 --branch release-3.2.8 https://github.com /tmp/SDL3
+          # 2. SDL3 (obtiene automáticamente el último release estable)
+          SDL3_TAG=$(curl -s https://github.com | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "Clonando SDL3 tag: $SDL3_TAG"
+          git clone --depth 1 --branch "$SDL3_TAG" https://github.com /tmp/SDL3
           cmake -S /tmp/SDL3 -B /tmp/SDL3/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build /tmp/SDL3/build
           sudo cmake --install /tmp/SDL3/build
 
-          # 3. SDL3_ttf
-          git clone --depth 1 --branch release-3.2.0 https://github.com /tmp/SDL3_ttf
+          # 3. SDL3_ttf (obtiene automáticamente el último release estable)
+          TTF_TAG=$(curl -s https://github.com | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "Clonando SDL3_ttf tag: $TTF_TAG"
+          git clone --depth 1 --branch "$TTF_TAG" https://github.com /tmp/SDL3_ttf
           cmake -S /tmp/SDL3_ttf -B /tmp/SDL3_ttf/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build /tmp/SDL3_ttf/build
           sudo cmake --install /tmp/SDL3_ttf/build
