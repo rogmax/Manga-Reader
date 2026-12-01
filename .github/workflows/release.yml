@@ -163,6 +163,7 @@ jobs:
 
       - name: Configure, Build and Install Manga Reader
         run: |
+          export PATH="/ucrt64/bin:$PATH"
           cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-release
           cmake --install build-release --prefix "Manga-Reader-Windows"
