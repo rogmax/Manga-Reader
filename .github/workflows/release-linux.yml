@@ -11,8 +11,6 @@ permissions:
 
 jobs:
   build-linux:
-    # ubuntu-22.04 usa glibc 2.35: garantiza compatibilidad con Debian 12,
-    # Ubuntu 22.04/24.04+, Linux Mint, Fedora y Arch Linux.
     runs-on: ubuntu-22.04
 
     steps:
@@ -35,9 +33,12 @@ jobs:
       - name: Build and install libjxl, SDL3 & SDL3_ttf
         run: |
           set -e
+          GH="https://github.com"
 
-          # 1. libjxl (v0.11.2 es compatible con el libhwy-dev de Ubuntu 22.04)
-          git clone --depth 1 --branch v0.11.2 https://github.com /tmp/libjxl
+          JXL_REPO="$GH/libjxl/libjxl.git"
+          JXL_TAG=$(git ls-remote --tags --refs --sort="v:refname" "$JXL_REPO" "v0.11.*" | tail -n1 | sed 's/.*\///')
+          echo "Clonando libjxl: $JXL_TAG"
+          git clone --depth 1 --branch "$JXL_TAG" "$JXL_REPO" /tmp/libjxl
           cmake -S /tmp/libjxl -B /tmp/libjxl/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TESTING=OFF \
@@ -52,18 +53,18 @@ jobs:
           cmake --build /tmp/libjxl/build
           sudo cmake --install /tmp/libjxl/build
 
-          # 2. SDL3 (obtiene automáticamente el último release estable)
-          SDL3_TAG=$(curl -s https://github.com | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-          echo "Clonando SDL3 tag: $SDL3_TAG"
-          git clone --depth 1 --branch "$SDL3_TAG" https://github.com /tmp/SDL3
+          SDL3_REPO="$GH/libsdl-org/SDL.git"
+          SDL3_TAG=$(git ls-remote --tags --refs --sort="v:refname" "$SDL3_REPO" "release-3.*" | tail -n1 | sed 's/.*\///')
+          echo "Clonando SDL3: $SDL3_TAG"
+          git clone --depth 1 --branch "$SDL3_TAG" "$SDL3_REPO" /tmp/SDL3
           cmake -S /tmp/SDL3 -B /tmp/SDL3/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build /tmp/SDL3/build
           sudo cmake --install /tmp/SDL3/build
 
-          # 3. SDL3_ttf (obtiene automáticamente el último release estable)
-          TTF_TAG=$(curl -s https://github.com | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-          echo "Clonando SDL3_ttf tag: $TTF_TAG"
-          git clone --depth 1 --branch "$TTF_TAG" https://github.com /tmp/SDL3_ttf
+          TTF_REPO="$GH/libsdl-org/SDL_ttf.git"
+          TTF_TAG=$(git ls-remote --tags --refs --sort="v:refname" "$TTF_REPO" "release-3.*" | tail -n1 | sed 's/.*\///')
+          echo "Clonando SDL3_ttf: $TTF_TAG"
+          git clone --depth 1 --branch "$TTF_TAG" "$TTF_REPO" /tmp/SDL3_ttf
           cmake -S /tmp/SDL3_ttf -B /tmp/SDL3_ttf/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build /tmp/SDL3_ttf/build
           sudo cmake --install /tmp/SDL3_ttf/build
