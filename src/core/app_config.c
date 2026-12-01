@@ -16,7 +16,7 @@ void app_config_set_defaults(AppConfig *cfg) {
 }
 
 static bool get_config_filepath(char *out_path, size_t max_len) {
-    const char *base = SDL_GetBasePath();
+    const char *base = app_get_data_path();
     if (!base) return false;
     SDL_snprintf(out_path, max_len, "%sconfig.json", base);
     return true;
