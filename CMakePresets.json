@@ -1,0 +1,49 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "debug-tests",
+      "displayName": "Debug + Tests",
+      "description": "Compilación rápida sin optimizaciones y con tests habilitados",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release (Producción)",
+      "description": "Compilación optimizada (-O3) sin tests",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTS": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "build-debug",
+      "displayName": "Compilar Debug",
+      "configurePreset": "debug-tests"
+    },
+    {
+      "name": "build-release",
+      "displayName": "Compilar Release",
+      "configurePreset": "release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "test-debug",
+      "displayName": "Ejecutar todos los tests",
+      "configurePreset": "debug-tests",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

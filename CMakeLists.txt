@@ -57,6 +57,7 @@ add_executable(manga_reader
     src/main.c
     src/app/app_controller.c
     src/app/linux_integration.c
+    src/app/desktop.c
     src/core/plugin_manager.c
     src/core/archive_manager.c
     src/core/gallery_manager.c
@@ -222,6 +223,12 @@ if(WIN32)
         )
         execute_process(COMMAND strip --strip-unneeded ${STRIP_TARGETS})
     ]])
+endif()
+
+option(BUILD_TESTS "Compilar tests" OFF)
+if(BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
 endif()
 
 # ----- comandos --

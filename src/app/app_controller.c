@@ -122,7 +122,7 @@ bool app_init(AppController *app)
         return false;
     }
 
-    #ifdef __linux__
+    #ifdef LINUX_OS
         linux_integration_init(app->window, &app->plugins);
     #endif
 
