@@ -1,5 +1,50 @@
 cmake_minimum_required(VERSION 3.21)
-project(MangaReaderSDL3 VERSION 1.0 LANGUAGES C CXX)
+project(MangaReaderSDL3 VERSION 1.2.0 LANGUAGES C CXX)
+# Intentar leer la versión desde Git Tags (ej. v1.2.0 -> 1.2.0)
+find_package(Git QUIET)
+set(APP_FULL_VERSION "${PROJECT_VERSION}")
+
+if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+    execute_process(
+        COMMAND ${GIT_EXECUTABLE} describe --tags --always --dirty
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE GIT_DESC
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if(GIT_DESC)
+        # Quitar el prefijo 'v' si el tag es v1.2.0 -> 1.2.0
+        string(REGEX REPLACE "^v" "" APP_FULL_VERSION "${GIT_DESC}")
+    endif()
+endif()
+
+if(APP_FULL_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
+    set(PROJECT_VERSION_MAJOR "${CMAKE_MATCH_1}")
+    set(PROJECT_VERSION_MINOR "${CMAKE_MATCH_2}")
+    set(PROJECT_VERSION_PATCH "${CMAKE_MATCH_3}")
+elseif(APP_FULL_VERSION MATCHES "^([0-9]+)\\.([0-9]+)")
+    set(PROJECT_VERSION_MAJOR "${CMAKE_MATCH_1}")
+    set(PROJECT_VERSION_MINOR "${CMAKE_MATCH_2}")
+    set(PROJECT_VERSION_PATCH "0")
+endif()
+if("${PROJECT_VERSION_PATCH}" STREQUAL "")
+    set(PROJECT_VERSION_PATCH "0")
+endif()
+
+# Generar automáticamente build/generated/version.h
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/version.h.in"
+    "${CMAKE_BINARY_DIR}/generated/version.h"
+    @ONLY
+)
+
+# Hacer visible version.h para toda la app y recursos de Windows
+include_directories("${CMAKE_BINARY_DIR}/generated")
+
+# Fijar el prefijo por defecto de instalación con la versión automática
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/Manga Reader_v${APP_FULL_VERSION}" CACHE PATH "..." FORCE)
+endif()
 
 if(POLICY CMP0207) 
     cmake_policy(SET CMP0207 NEW) 
@@ -40,6 +85,13 @@ find_package(SDL3_ttf REQUIRED CONFIG)
 add_library(image_plugin_api INTERFACE)
 target_include_directories(image_plugin_api INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
+add_library(anim_stream MODULE src/plugins/anim_stream.c)
+set_target_properties(anim_stream PROPERTIES
+    PREFIX ""
+    LIBRARY_OUTPUT_DIRECTORY "${PLUGINS_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY "${PLUGINS_DIR}"
+)
+target_link_libraries(anim_stream PRIVATE image_plugin_api)
 # --- Contenedores y Decodificadores ---
 add_subdirectory(archives/libarchive)
 add_subdirectory(archives/mupdf)
@@ -56,6 +108,7 @@ add_subdirectory(decoders/gif)
 add_executable(manga_reader
     src/main.c
     src/app/app_controller.c
+    src/app/input_handler.c
     src/app/linux_integration.c
     src/app/desktop.c
     src/core/plugin_manager.c
@@ -79,6 +132,7 @@ target_link_libraries(manga_reader PRIVATE
 )
 
 set(ALL_VISOR_PLUGINS
+    anim_stream
     archive_libarchive
     archive_pdf
     decoder_png

@@ -1,2 +1,32 @@
+#include <winver.h>
+#include "version.h"
+
 1 24 "manga_reader.exe.manifest"
 IDI_ICON1 ICON "app.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     APP_VERSION_MAJOR,APP_VERSION_MINOR,APP_VERSION_PATCH,0
+PRODUCTVERSION  APP_VERSION_MAJOR,APP_VERSION_MINOR,APP_VERSION_PATCH,0
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0x0L
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "0c0a04b0" // Español (Alfabetización internacional) / UTF-16
+        BEGIN
+            VALUE "FileDescription",  "Manga Reader - Visor Portable"
+            VALUE "FileVersion",      APP_VERSION_STRING
+            VALUE "InternalName",     "manga_reader"
+            VALUE "OriginalFilename", "manga_reader.exe"
+            VALUE "ProductName",      "Manga Reader"
+            VALUE "ProductVersion",   APP_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0c0a, 1200
+    END
+END

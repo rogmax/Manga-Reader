@@ -99,6 +99,19 @@ void viewport_toggle_fullscreen(Viewport *vp, SDL_Window *window) {
     }
 }
 
+void viewport_exit_fullscreen(Viewport *vp, SDL_Window *window) {
+    if (!vp || !window || !vp->is_fullscreen) return;
+
+    if (!SDL_SetWindowFullscreen(window, false)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Error saliendo de fullscreen: %s", SDL_GetError());
+        return;
+    }
+    vp->is_fullscreen = false;
+    vp->mode = FIT_CONTAIN;
+    viewport_reset(vp);
+}
+
+
 void viewport_handle_event(Viewport *vp, const SDL_Event *event, SDL_Window *window, int img_w, int img_h) {
     if (!vp || !event || !window || img_w <= 0 || img_h <= 0) return;
 

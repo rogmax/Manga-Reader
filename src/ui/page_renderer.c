@@ -4,6 +4,15 @@
 
 #define TITLE_BUFFER_SIZE 512
 
+void page_renderer_stop_anim(PageRenderer *pr) {
+    if (!pr) return;
+    if (pr->active_stream && pr->anim_api) {
+        pr->anim_api->destroy(pr->active_stream);
+    }
+    pr->active_stream = NULL;
+    pr->anim_api = NULL;
+}
+
 void page_renderer_init(PageRenderer *pr) {
     if (!pr) return;
     memset(pr, 0, sizeof(PageRenderer));
@@ -11,6 +20,9 @@ void page_renderer_init(PageRenderer *pr) {
 
 void page_renderer_destroy(PageRenderer *pr) {
     if (!pr) return;
+    
+    page_renderer_stop_anim(pr);// <--- Liberar stream si existía
+
     if (pr->tex1) {
         SDL_DestroyTexture(pr->tex1);
         pr->tex1 = NULL;
@@ -99,6 +111,55 @@ void page_renderer_reload(
     pr->w1 = w1;
     pr->h1 = h1;
 
+    // Intentar abrir animación en streaming (solo lectura normal, sin inversión nocturna)
+    if (!pr->cascade_mode && pf->pm && pf->pm->anim_api &&
+        gm->current_index >= 0 && gm->current_index < gm->count)
+    {
+        const char *entry_path = gm->paths[gm->current_index];
+        AnimStreamPlayer *stream = NULL;
+
+        if (!gm->is_archive) {
+            stream = plugin_manager_open_stream_from_file(pf->pm, entry_path);
+        } else if (gm->am) {
+            size_t data_size = 0;
+            uint8_t *data = archive_manager_extract_to_memory(gm->am, gm->archive_path, entry_path, &data_size);
+            if (data && data_size > 0) {
+                stream = plugin_manager_open_stream_from_memory(pf->pm, entry_path, data, data_size);
+                archive_manager_free_memory(gm->am, gm->archive_path, data);
+            }
+        }
+
+        if (stream) {
+            int sw = 0, sh = 0;
+            pf->pm->anim_api->get_size(stream, &sw, &sh);
+
+            SDL_Texture *stream_tex = SDL_CreateTexture(
+                renderer,
+                SDL_PIXELFORMAT_RGBA32,
+                SDL_TEXTUREACCESS_STREAMING,
+                sw, sh
+            );
+
+            if (stream_tex) {
+                SDL_SetTextureScaleMode(stream_tex, SDL_SCALEMODE_LINEAR);
+                ImageBuffer first_frame = {0};
+                if (pf->pm->anim_api->update(stream, 0, &first_frame) && first_frame.pixels) {
+                    SDL_UpdateTexture(stream_tex, NULL, first_frame.pixels, first_frame.pitch);
+                }
+
+                // Reemplazar la textura estática (que podía tener night_mode) por la animada original
+                SDL_DestroyTexture(pr->tex1);
+                pr->tex1 = stream_tex;
+                pr->w1 = sw;
+                pr->h1 = sh;
+                pr->active_stream = stream;
+                pr->anim_api = pf->pm->anim_api;
+            } else {
+                pf->pm->anim_api->destroy(stream);
+            }
+        }
+    }
+    //
     if (t2 && w2 > 0 && h2 > 0) {
         pr->tex2 = t2;
         pr->w2 = w2;
@@ -149,5 +210,14 @@ void page_renderer_draw(
 
         SDL_RenderTexture(renderer, pr->tex1, NULL, &rect1);
         SDL_RenderTexture(renderer, pr->tex2, NULL, &rect2);
+    }
+}
+
+void page_renderer_update_anim(PageRenderer *pr, uint32_t delta_ms) {
+    if (!pr || !pr->active_stream || !pr->anim_api || !pr->tex1) return;
+
+    ImageBuffer frame = {0};
+    if (pr->anim_api->update(pr->active_stream, delta_ms, &frame) && frame.pixels) {
+        SDL_UpdateTexture(pr->tex1, NULL, frame.pixels, frame.pitch);
     }
 }

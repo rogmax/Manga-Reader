@@ -1,12 +1,13 @@
-# Manga Reader - SDL3 (v1.0)
+# Manga Reader - SDL3 (v1.2)
 
-Visor de manga, cómics, imágenes y libros electrónicos totalmente portable desarrollado en **C17** y **SDL3**, diseñado con una **arquitectura modular basada en plugins dinámicos** (`.dll` / `.so`) y empaquetado portable multiplataforma.
+Visor de manga, cómics, imágenes (incluyendo animaciones en streaming) y libros electrónicos totalmente portable desarrollado en **C17** y **SDL3**, diseñado con una **arquitectura modular basada en plugins dinámicos** (`.dll` / `.so`) y empaquetado portable multiplataforma.
 
 ---
 
 ## Características principales
 
-- **Arquitectura de plugins desacoplada:** Los decodificadores de imagen y lectores de contenedores se cargan dinámicamente desde `plugins/` al iniciar.
+- **Arquitectura de plugins desacoplada:** Los decodificadores de imagen, lectores de contenedores y el motor de animación (`anim_stream`) se cargan dinámicamente desde `plugins/` al iniciar.
+- **Reproducción animada en streaming (`anim_stream`):** Reproducción fluida en bucle infinito de imágenes animadas (`.webp`, `.gif`, `.avif`/`.avis` y `.jxl`) con consumo mínimo de RAM (decodificación fotograma a fotograma sin cargar toda la animación en memoria), disponible directamente en lectura desde carpetas o contenedores `.cbz`/`.zip`.
 - **Estantería visual asíncrona (`LibraryGrid`):** Navegación por carpetas y tomos con generación de miniaturas en segundo plano, caché persistente en disco y soporte opcional para fuentes Unicode/CJK (`SDL3_ttf`) colocando cualquier `.ttf` en `assets/`.
 - **Modos de lectura flexibles:**
   - **Modo Manga (`<-`)** y **Modo Occidental (`->`)** en lectura simple (`1P`) o doble página (`2P`).
@@ -21,7 +22,8 @@ Visor de manga, cómics, imágenes y libros electrónicos totalmente portable de
 
 | Categoría | Extensiones | Plugin |
 | :--- | :--- | :--- |
-| **Imágenes** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif`, `.jxl`, `.gif`, `.bmp`, `.tif`, `.tiff` | `decoder_*` |
+| **Imágenes Estáticas** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif`, `.avis`, `.jxl`, `.gif`, `.bmp`, `.tif`, `.tiff` | `decoder_*` |
+| **Imágenes Animadas** | `.webp`, `.gif`, `.avif`, `.avis`, `.jxl` *(streaming en bucle infinito)* | `anim_stream` + `decoder_webp/gif/avif/jxl` |
 | **Contenedores / Cómics** | `.cbz`, `.zip`, `.cbr`, `.rar`, `.cb7`, `.7z` | `archive_libarchive` |
 | **Documentos y E-books** | `.pdf`, `.epub`, `.xps`, `.fb2` | `archive_pdf` (MuPDF) |
 
@@ -32,12 +34,12 @@ Visor de manga, cómics, imágenes y libros electrónicos totalmente portable de
 | Tecla / Acción | Función |
 | :--- | :--- |
 | `Tab` | Abrir / cerrar la biblioteca visual |
-| `Flechas Izq / Der` | Pasar página (respeta dirección Manga `<-` u Occidental `->`) |
+| `Flechas Izq / Der` o `Clic Izq / Der` | Pasar página (respeta dirección Manga `<-` u Occidental `->`) |
 | `Espacio` | Avanzar página / desplazarse en modo cascada |
 | `Rueda del ratón` | Desplazamiento vertical |
 | `Ctrl + Rueda` | Zoom sobre el cursor |
 | `Clic izquierdo (arrastrar)` | Mover página con zoom o deslizar cascada |
-| `Enter` | Ciclo de pantalla completa: *Ajustar al alto -> Ajustar al ancho -> Ventana* |
+| `Enter` | Ciclo de pantalla completa: *Ajustar al alto -> Ajustar al ancho -> Ventana* (oculta el puntero en fullscreen) |
 | `D` | Alternar 1 página / 2 páginas (`[2][1]`) |
 | `M` | Alternar dirección Manga (`<-`) / Occidental (`->`) |
 | `S` | Desfasar par de páginas (`+1`) en modo doble página |
@@ -49,28 +51,27 @@ Visor de manga, cómics, imágenes y libros electrónicos totalmente portable de
 
 ---
 
-## Compilación y empaquetado portable
+## Compilación, tests y empaquetado portable
 
 ### Requisitos
-- **Compilador C17** (GCC / Clang / MinGW-w64)
+- **Compilador C17 / C++17** (GCC / Clang / MinGW-w64)
 - **CMake 3.21+** y **Ninja**
-- **Dependencias:** `SDL3`, `SDL3_ttf`, `libarchive`, `mupdf`, `libpng`, `libjpeg-turbo`, `libwebp`, `libavif`, `libjxl`, `libtiff`, `giflib`.
+- **Dependencias:** `SDL3`, `SDL3_ttf`, `libarchive`, `mupdf`, `libpng`, `libjpeg-turbo`, `libwebp` (`libwebpdemux`, `libwebpmux`), `libavif`, `libjxl`, `libtiff`, `giflib`.
 
-### Windows (MSYS2 UCRT64)
+### Compilación estándar (Windows MSYS2 UCRT64 / Linux)
 ```bash
 cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release
-cmake --install build-release --prefix "Manga Reader_v1.0"
+cmake --install build-release --prefix "Manga Reader_v1.2"
 ```
-Genera la carpeta portable `Manga Reader_v1.0/` lista para Windows 10/11 (64 bits) con todas las `.dll` encapsuladas en `libs/`.
 
-### Linux
+### Ejecución de pruebas unitarias e integración (`Unity` + `fff`)
 ```bash
-cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON
 cmake --build build-release
-cmake --install build-release --prefix "Manga Reader_Linux_v1.0"
+ctest --test-dir build-release --output-on-failure
 ```
-*(Nota: Para máxima compatibilidad entre distribuciones Linux, se recomienda generar el paquete portable dentro de una base LTS como Ubuntu 22.04 o Debian 12)*.
+*(Si `-DBUILD_TESTS=ON` está activo, `cmake --install` ejecuta automáticamente toda la suite de tests en modo headless antes de generar el paquete portable).*
 
 ---
 
@@ -79,14 +80,16 @@ cmake --install build-release --prefix "Manga Reader_Linux_v1.0"
 ```text
 Manga Reader/
 ├── src/
-│   ├── app/          # Controlador principal y enrutamiento de eventos
+│   ├── app/          # Controlador principal (app_controller), entradas (input_handler) e integración SO
 │   ├── core/         # Carga de plugins, galería, caché prefetch y config.json
+│   ├── plugins/      # Motor opcional de reproducción animada (anim_stream)
 │   └── ui/           # Viewport, renderizado de páginas, cascada, fuentes y grid
-├── include/          # Interfaces públicas de plugins (image_plugin.h, archive_plugin.h)
-├── decoders/         # Plugins decodificadores de imagen (8 formatos)
+├── include/          # Interfaces públicas (image_plugin.h, archive_plugin.h, anim_stream.h)
+├── decoders/         # Plugins decodificadores de imagen (8 formatos; 4 con streaming animado)
 ├── archives/         # Plugins de contenedores (libarchive y MuPDF)
+├── tests/            # Pruebas unitarias y de integración con Unity + fff + CTest
 ├── assets/           # Íconos de interfaz, app.ico, pantalla de bienvenida y fuente .ttf opcional
-└── CMakeLists.txt    # Configuración de compilación y empaquetado portable
+└── CMakeLists.txt    # Configuración de compilación, tests y empaquetado portable
 ```
 
 ---
@@ -94,4 +97,4 @@ Manga Reader/
 ## Licencia y atribuciones
 
 - **Código fuente:** Distribuido bajo la licencia [MIT](LICENSE).
-- **Recursos visuales y librerías de terceros:** Consulta [NOTICE.md](NOTICE.md) para ver las licencias de las librerías enlazadas (`SDL3`, `MuPDF`, `libarchive`, etc.) y las atribuciones de los íconos de interfaz.
+- **Recursos visuales y librerías de terceros:** Consulta [NOTICE.md](NOTICE.md) para ver las licencias de las librerías enlazadas (`SDL3`, `MuPDF`, `libarchive`, `Unity`, `fff`, etc.) y las atribuciones de los íconos de interfaz.

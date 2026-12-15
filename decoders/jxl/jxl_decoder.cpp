@@ -1,4 +1,5 @@
 #include "image_plugin.h"
+#include "anim_stream.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +29,126 @@ static FILE *abrir_archivo_utf8(const char *filepath)
     return fopen(filepath, "rb");
 }
 #endif
+
+// =========================================================================
+// Contexto y callbacks de streaming animado para libjxl
+// =========================================================================
+struct JxlStreamCtx
+{
+    uint8_t *raw_data;
+    size_t raw_size;
+    JxlResizableParallelRunnerPtr runner;
+    JxlDecoderPtr dec;
+    JxlBasicInfo info;
+    int width;
+    int height;
+    bool input_set;
+};
+
+static bool jxl_setup_decoder_for_stream(JxlStreamCtx *j)
+{
+    if (JXL_DEC_SUCCESS != JxlDecoderSubscribeEvents(
+                               j->dec.get(),
+                               JXL_DEC_BASIC_INFO | JXL_DEC_FRAME | JXL_DEC_FULL_IMAGE))
+    {
+        return false;
+    }
+    if (JXL_DEC_SUCCESS != JxlDecoderSetParallelRunner(
+                               j->dec.get(),
+                               JxlResizableParallelRunner,
+                               j->runner.get()))
+    {
+        return false;
+    }
+    if (JXL_DEC_SUCCESS != JxlDecoderSetInput(j->dec.get(), j->raw_data, j->raw_size))
+    {
+        return false;
+    }
+    JxlDecoderCloseInput(j->dec.get());
+    j->input_set = true;
+    return true;
+}
+
+static bool jxl_cb_next_frame(void *ctx, uint8_t *out_rgba, int pitch, int *out_delay_ms)
+{
+    JxlStreamCtx *j = static_cast<JxlStreamCtx *>(ctx);
+    if (!j || !j->dec || !j->input_set)
+        return false;
+
+    JxlPixelFormat format = {4, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, static_cast<size_t>(pitch)};
+    JxlFrameHeader frame_header;
+    memset(&frame_header, 0, sizeof(frame_header));
+    bool got_frame_header = false;
+
+    for (;;)
+    {
+        JxlDecoderStatus status = JxlDecoderProcessInput(j->dec.get());
+
+        if (status == JXL_DEC_ERROR || status == JXL_DEC_NEED_MORE_INPUT)
+        {
+            return false;
+        }
+        else if (status == JXL_DEC_BASIC_INFO)
+        {
+            if (JXL_DEC_SUCCESS != JxlDecoderGetBasicInfo(j->dec.get(), &j->info))
+                return false;
+        }
+        else if (status == JXL_DEC_FRAME)
+        {
+            if (JXL_DEC_SUCCESS == JxlDecoderGetFrameHeader(j->dec.get(), &frame_header))
+            {
+                got_frame_header = true;
+            }
+        }
+        else if (status == JXL_DEC_NEED_IMAGE_OUT_BUFFER)
+        {
+            size_t buffer_size = static_cast<size_t>(j->height) * static_cast<size_t>(pitch);
+            if (JXL_DEC_SUCCESS != JxlDecoderSetImageOutBuffer(
+                                       j->dec.get(), &format, out_rgba, buffer_size))
+            {
+                return false;
+            }
+        }
+        else if (status == JXL_DEC_FULL_IMAGE)
+        {
+            int delay_ms = 100;
+            if (got_frame_header && j->info.have_animation && j->info.animation.tps_numerator > 0)
+            {
+                uint64_t num = static_cast<uint64_t>(frame_header.duration) * 1000ULL *
+                               static_cast<uint64_t>(j->info.animation.tps_denominator);
+                int calc = static_cast<int>(num / static_cast<uint64_t>(j->info.animation.tps_numerator));
+                delay_ms = (calc >= 10) ? calc : 100;
+            }
+            *out_delay_ms = delay_ms;
+            return true;
+        }
+        else if (status == JXL_DEC_SUCCESS)
+        {
+            // Fin de todos los fotogramas -> anim_stream llamará a reset()
+            return false;
+        }
+    }
+}
+
+static void jxl_cb_reset(void *ctx)
+{
+    JxlStreamCtx *j = static_cast<JxlStreamCtx *>(ctx);
+    if (!j || !j->dec)
+        return;
+
+    JxlDecoderReset(j->dec.get());
+    j->input_set = false;
+    jxl_setup_decoder_for_stream(j);
+}
+
+static void jxl_cb_destroy(void *ctx)
+{
+    JxlStreamCtx *j = static_cast<JxlStreamCtx *>(ctx);
+    if (!j)
+        return;
+    free(j->raw_data);
+    delete j;
+}
 
 extern "C"
 {
@@ -192,4 +313,68 @@ extern "C"
         }
     }
 
+    PLUGIN_EXPORT AnimStreamPlayer *plugin_open_stream(const AnimStreamAPI *api, const uint8_t *data, size_t size)
+    {
+        if (!api || !api->create || !data || size == 0)
+            return nullptr;
+
+        JxlSignature sig = JxlSignatureCheck(data, size);
+        if (sig != JXL_SIG_CODESTREAM && sig != JXL_SIG_CONTAINER)
+            return nullptr;
+
+        // Sondeo rápido para comprobar si have_animation == JXL_TRUE antes de reservar buffers
+        auto probe_dec = JxlDecoderMake(nullptr);
+        if (JXL_DEC_SUCCESS != JxlDecoderSubscribeEvents(probe_dec.get(), JXL_DEC_BASIC_INFO))
+            return nullptr;
+        JxlDecoderSetInput(probe_dec.get(), data, size);
+        JxlDecoderCloseInput(probe_dec.get());
+        JxlBasicInfo info;
+        memset(&info, 0, sizeof(info));
+        bool has_info = false;
+        for (;;)
+        {
+            JxlDecoderStatus st = JxlDecoderProcessInput(probe_dec.get());
+            if (st == JXL_DEC_BASIC_INFO)
+            {
+                if (JXL_DEC_SUCCESS == JxlDecoderGetBasicInfo(probe_dec.get(), &info))
+                    has_info = true;
+                break;
+            }
+            else if (st == JXL_DEC_ERROR || st == JXL_DEC_NEED_MORE_INPUT || st == JXL_DEC_SUCCESS)
+            {
+                break;
+            }
+        }
+        // Si no tiene animación, retorna nullptr para usar el flujo estático normal
+        if (!has_info || !info.have_animation || info.xsize == 0 || info.ysize == 0)
+            return nullptr;
+        JxlStreamCtx *ctx = new JxlStreamCtx();
+        ctx->raw_data = static_cast<uint8_t *>(malloc(size));
+        if (!ctx->raw_data)
+        {
+            delete ctx;
+            return nullptr;
+        }
+        memcpy(ctx->raw_data, data, size);
+        ctx->raw_size = size;
+        ctx->info = info;
+        ctx->width = static_cast<int>(info.xsize);
+        ctx->height = static_cast<int>(info.ysize);
+        ctx->runner = JxlResizableParallelRunnerMake(nullptr);
+        ctx->dec = JxlDecoderMake(nullptr);
+        JxlResizableParallelRunnerSetThreads(
+            ctx->runner.get(),
+            JxlResizableParallelRunnerSuggestThreads(info.xsize, info.ysize));
+        if (!jxl_setup_decoder_for_stream(ctx))
+        {
+            jxl_cb_destroy(ctx);
+            return nullptr;
+        }
+        AnimDecoderCallbacks cbs = {
+            .decoder_ctx = ctx,
+            .next_frame = jxl_cb_next_frame,
+            .reset = jxl_cb_reset,
+            .destroy = jxl_cb_destroy};
+        return api->create(ctx->width, ctx->height, cbs);
+    }
 } // extern "C"

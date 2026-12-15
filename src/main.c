@@ -1,6 +1,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include "app/app_controller.h"
+#include "app/input_handler.h"
+
 
 int main(int argc, char *argv[]) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -23,7 +25,7 @@ int main(int argc, char *argv[]) {
     SDL_Event event;
     while (app.running) {
         while (SDL_PollEvent(&event)) {
-            app_handle_event(&app, &event);
+            input_handle_event(&app, &event);
         }
         app_render(&app);
         SDL_Delay(16);

@@ -54,7 +54,7 @@ static void sync_reference_path(AppController *app)
     }
 }
 
-static void app_show_welcome_screen(AppController *app)
+void app_show_welcome_screen(AppController *app)
 {
     app->current_source_path[0] = '\0';
     app->esc_press_count = 0;
@@ -122,9 +122,9 @@ bool app_init(AppController *app)
         return false;
     }
 
-    #ifdef LINUX_OS
-        linux_integration_init(app->window, &app->plugins);
-    #endif
+#ifdef LINUX_OS
+    linux_integration_init(app->window, &app->plugins);
+#endif
 
     app->renderer = SDL_CreateRenderer(app->window, NULL);
     if (!app->renderer)
@@ -176,6 +176,7 @@ void app_destroy(AppController *app)
     if (app->window)
         SDL_DestroyWindow(app->window);
 
+    SDL_ShowCursor(); // Salida inesperada o alt+F4
     library_grid_destroy(&app->library);
     prefetch_manager_destroy(&app->prefetch);
     cascade_view_destroy(&app->cascade);
@@ -257,15 +258,25 @@ bool app_open_path(AppController *app, const char *target_path)
     return false;
 }
 
-static void toggle_library_view(AppController *app)
+void app_toggle_library_view(AppController *app)
 {
     app->esc_press_count = 0;
 
     if (app->library.is_open)
     {
         library_grid_close(&app->library);
+        // Reanudar animación si volvemos a la página que estábamos leyendo
+        if (!app->cascade.active && app->gallery.count > 0)
+        {
+            page_renderer_reload(
+                &app->page_view, app->window, app->renderer,
+                &app->prefetch, &app->gallery, &app->viewport);
+        }
         return;
     }
+
+    // Al entrar en la navegación de biblioteca, detener cualquier animación activa
+    page_renderer_stop_anim(&app->page_view);
 
     if (app->current_source_path[0] != '\0')
     {
@@ -293,191 +304,6 @@ static void toggle_library_view(AppController *app)
     }
 }
 
-
-static void handle_viewer_keydown(AppController *app, SDL_Keycode key)
-{
-    bool page_changed = false;
-    int step = (app->page_view.pages_shown == 2) ? 2 : 1;
-
-    if (key != SDLK_ESCAPE)
-    {
-        app->esc_press_count = 0;
-    }
-
-    switch (key)
-    {
-    case SDLK_TAB:
-        toggle_library_view(app);
-        break;
-
-    case SDLK_ESCAPE:
-        if (app->viewport.is_fullscreen)
-        {
-            viewport_toggle_fullscreen(&app->viewport, app->window);
-            app->esc_press_count = 0;
-        }
-        else if (app->esc_press_count == 0 && app->current_source_path[0] != '\0')
-        {
-            // Si estamos leyendo un tomo o viendo una imagen, ESC vuelve a su carpeta en la biblioteca
-            toggle_library_view(app);
-        }
-        else
-        {
-            app->esc_press_count++;
-            if (app->esc_press_count >= 4)
-            {
-                SDL_Log("[INFO] 4x ESC: Reseteando rutas y mostrando pantalla de bienvenida.");
-                app_show_welcome_screen(app);
-            }
-            else
-            {
-                char warn_title[128];
-                SDL_snprintf(
-                    warn_title, sizeof(warn_title),
-                    TITLE_APP" [Pulsa ESC %d veces mas para resetear rutas]",
-                    4 - app->esc_press_count);
-                SDL_SetWindowTitle(app->window, warn_title);
-            }
-        }
-        break;
-
-    case SDLK_RETURN:
-    case SDLK_KP_ENTER:
-        viewport_toggle_fullscreen(&app->viewport, app->window);
-        if (app->cascade.active)
-        {
-            if (app->viewport.is_fullscreen && app->viewport.mode == FIT_WIDTH)
-            {
-                app->cascade.zoom = 1.0f;
-            }
-            else
-            {
-                app->cascade.zoom = 0.85f;
-            }
-        }
-        break;
-
-    case SDLK_D:
-        app->gallery.double_page = !app->gallery.double_page;
-        page_changed = true;
-        break;
-
-    case SDLK_M:
-        app->gallery.manga_mode = !app->gallery.manga_mode;
-        page_renderer_update_title(&app->page_view, app->window, &app->gallery);
-        break;
-
-    case SDLK_S:
-        if (app->gallery.double_page)
-        {
-            page_changed = gallery_shift_page(&app->gallery, 1);
-        }
-        break;
-
-    case SDLK_SPACE:
-        page_changed = gallery_step_forward(&app->gallery, step);
-        break;
-
-    case SDLK_RIGHT:
-        page_changed = app->gallery.manga_mode
-                           ? gallery_step_backward(&app->gallery, step)
-                           : gallery_step_forward(&app->gallery, step);
-        break;
-
-    case SDLK_LEFT:
-        page_changed = app->gallery.manga_mode
-                           ? gallery_step_forward(&app->gallery, step)
-                           : gallery_step_backward(&app->gallery, step);
-        break;
-
-    case SDLK_HOME:
-        page_changed = gallery_first(&app->gallery);
-        break;
-
-    case SDLK_END:
-        page_changed = gallery_last(&app->gallery);
-        break;
-
-    case SDLK_I:
-        app->night_mode = !app->night_mode;
-        app->page_view.night_mode = app->night_mode;
-        page_changed = true;
-        break;
-
-    case SDLK_C:
-        app->cascade.active = !app->cascade.active;
-        app->page_view.cascade_mode = app->cascade.active;
-        cascade_view_reset(&app->cascade);
-        if (!app->cascade.active)
-        {
-            page_changed = true;
-        }
-        else
-        {
-            page_renderer_update_title(&app->page_view, app->window, &app->gallery);
-        }
-        break;
-    }
-    if (page_changed)
-    {
-        page_renderer_reload(
-            &app->page_view, app->window, app->renderer,
-            &app->prefetch, &app->gallery, &app->viewport);
-    }
-}
-void app_handle_event(AppController *app, const SDL_Event *event)
-{
-    if (!app || !event)
-        return;
-    if (event->type == SDL_EVENT_QUIT)
-    {
-        app->running = false;
-        return;
-    }
-    if (event->type == SDL_EVENT_DROP_FILE && event->drop.data)
-    {
-        app_open_path(app, event->drop.data);
-        return;
-    }
-    if (app->library.is_open)
-    {
-        char selected_path[BROWSER_MAX_PATH] = {0};
-        if (library_grid_handle_event(&app->library, event, app->window, selected_path, sizeof(selected_path)))
-        {
-            app_open_path(app, selected_path);
-        }
-        else if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE && !app->library.is_open)
-        {
-            // Al cerrar la biblioteca con ESC, esta pulsación ya cuenta como 1/4 (quedan 3 más)
-            app->esc_press_count = 3;
-            char warn_title[128];
-            SDL_snprintf(
-                warn_title, sizeof(warn_title),
-                TITLE_APP" [Pulsa ESC %d veces mas para resetear rutas]",
-                4 - app->esc_press_count);
-            SDL_SetWindowTitle(app->window, warn_title);
-        }
-        return;
-    }
-
-    if (app->cascade.active)
-    {
-        if (cascade_view_handle_event(&app->cascade, event, app->window, &app->gallery, &app->prefetch))
-        {
-            page_renderer_update_title(&app->page_view, app->window, &app->gallery);
-        }
-    }
-    else
-    {
-        viewport_handle_event(
-            &app->viewport, event, app->window,
-            app->page_view.combined_w, app->page_view.combined_h);
-    }
-    if (event->type == SDL_EVENT_KEY_DOWN)
-    {
-        handle_viewer_keydown(app, event->key.key);
-    }
-}
 void app_render(AppController *app)
 {
     if (!app)
@@ -497,9 +323,55 @@ void app_render(AppController *app)
     }
     else
     {
+        static uint64_t last_anim_ticks = 0;
+        uint64_t now_ticks = SDL_GetTicks();
+        uint32_t delta_ms = (last_anim_ticks == 0) ? 0 : (uint32_t)(now_ticks - last_anim_ticks);
+        last_anim_ticks = now_ticks;
+
+        if (!app->library.is_open && !app->cascade.active)
+        {
+            page_renderer_update_anim(&app->page_view, delta_ms);
+        }
+
         page_renderer_draw(&app->page_view, app->renderer, &app->viewport, &app->gallery, win_w, win_h);
     }
     library_grid_render(&app->library, app->renderer, win_w, win_h);
+
+    bool should_hide_cursor = (!app->library.is_open && app->viewport.is_fullscreen);
+    static Uint64 last_activity_ms = 0;
+    static bool was_hiding_enabled = false;
+    Uint64 now_ms = SDL_GetTicks();
+
+    if (should_hide_cursor)
+    {
+        if (!was_hiding_enabled || app->cursor_moved)
+        {
+            last_activity_ms = now_ms;
+            app->cursor_moved = false;
+            was_hiding_enabled = true;
+
+            if (app->cursor_hidden)
+            {
+                SDL_ShowCursor();
+                app->cursor_hidden = false;
+            }
+        }
+        else if (!app->cursor_hidden && (now_ms - last_activity_ms) >= 2000)
+        {
+            SDL_HideCursor();
+            app->cursor_hidden = true;
+        }
+    }
+    else
+    {
+        was_hiding_enabled = false;
+        app->cursor_moved = false;
+        if (app->cursor_hidden)
+        {
+            SDL_ShowCursor();
+            app->cursor_hidden = false;
+        }
+    }
     SDL_RenderPresent(app->renderer);
 }
 void app_restore_last_session(AppController *app)

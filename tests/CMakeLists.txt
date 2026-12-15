@@ -55,34 +55,73 @@ if(NOT (UNIX AND NOT APPLE))
     target_compile_definitions(unit_linux_integration PRIVATE MANGA_TEST_LINUX_EMULATION=1)
 endif()
 
-
 add_manga_test(unit_plugin_manager "unit"
     SOURCES
         unit/test_plugin_manager.c
         ${CMAKE_SOURCE_DIR}/src/core/plugin_manager.c
     LIBS SDL3::SDL3
-    )
-    target_link_options(unit_plugin_manager PRIVATE  
-     -include "${CMAKE_CURRENT_SOURCE_DIR}/mocks/mock_sdl_paths.h"
-    )
-
+)
+target_link_options(unit_plugin_manager PRIVATE  
+    -include "${CMAKE_CURRENT_SOURCE_DIR}/mocks/mock_sdl_paths.h"
+)
+target_compile_definitions(unit_plugin_manager PRIVATE 
+    TEST_PLUGINS_BASE_DIR="${CMAKE_BINARY_DIR}/dist/"
+)
+add_manga_test(unit_anim_stream "unit"
+    SOURCES
+        unit/test_anim_stream.c
+    LIBS SDL3::SDL3
+)
+add_dependencies(unit_anim_stream anim_stream)
+target_compile_definitions(unit_anim_stream PRIVATE 
+    TEST_PLUGINS_BASE_DIR="${CMAKE_BINARY_DIR}/dist/"
+)
 
 # ==============================================================================
 # PRUEBAS DE INTEGRACIÓN (Cargan los plugins dinámicos compilados reales)
 # ==============================================================================
+
 add_manga_test(integration_plugins "integration"
     SOURCES
         integration/test_plugin_loader.c
         ${CMAKE_SOURCE_DIR}/src/core/plugin_manager.c
     LIBS SDL3::SDL3
-    )
-    target_compile_options(integration_plugins PRIVATE 
+)
+target_compile_options(integration_plugins PRIVATE 
     -include "${CMAKE_CURRENT_SOURCE_DIR}/mocks/mock_sdl_paths.h"
-    )
-    # Pasa la ruta exacta de salida (terminada en /) donde están tus plugins compilados
-    target_compile_definitions(integration_plugins PRIVATE 
-        TEST_PLUGINS_BASE_DIR="${CMAKE_BINARY_DIR}/dist/"
-    )
+)
+target_compile_definitions(integration_plugins PRIVATE 
+    TEST_PLUGINS_BASE_DIR="${CMAKE_BINARY_DIR}/dist/"
+)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WEBP_TEST REQUIRED libwebp libwebpmux)
+pkg_check_modules(AVIF_TEST REQUIRED libavif)
+pkg_check_modules(JXL_TEST REQUIRED libjxl)
+
+add_manga_test(integration_anim_decoders "integration"
+    SOURCES
+        integration/test_anim_decoders.c
+        ${CMAKE_SOURCE_DIR}/src/core/plugin_manager.c
+    LIBS SDL3::SDL3 ${WEBP_TEST_LIBRARIES} ${AVIF_TEST_LIBRARIES} ${JXL_TEST_LIBRARIES}
+)
+add_dependencies(integration_anim_decoders anim_stream decoder_webp decoder_gif decoder_avif decoder_jxl)
+target_include_directories(integration_anim_decoders PRIVATE
+    ${WEBP_TEST_INCLUDE_DIRS}
+    ${AVIF_TEST_INCLUDE_DIRS}
+    ${JXL_TEST_INCLUDE_DIRS}
+)
+target_link_directories(integration_anim_decoders PRIVATE
+    ${WEBP_TEST_LIBRARY_DIRS}
+    ${AVIF_TEST_LIBRARY_DIRS}
+    ${JXL_TEST_LIBRARY_DIRS}
+)
+target_compile_options(integration_anim_decoders PRIVATE
+    -include "${CMAKE_CURRENT_SOURCE_DIR}/mocks/mock_sdl_paths.h"
+)
+target_compile_definitions(integration_anim_decoders PRIVATE
+    TEST_PLUGINS_BASE_DIR="${CMAKE_BINARY_DIR}/dist/"
+)
 
 # ==============================================================================
 # 3. Hook en el INSTALL: corre todos los tests antes de empaquetar

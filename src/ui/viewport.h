@@ -32,6 +32,9 @@ void viewport_toggle_fullscreen(Viewport *vp, SDL_Window *window);
 // Procesa eventos de ratón (rueda para zoom, clic para arrastrar) y teclas (scroll vertical)
 void viewport_handle_event(Viewport *vp, const SDL_Event *event, SDL_Window *window, int img_w, int img_h);
 
+// Sale del modo fullscream
+void viewport_exit_fullscreen(Viewport *vp, SDL_Window *window);
+
 // Calcula el rectángulo final de dibujo en pantalla aplicando escala, zoom y límites
 SDL_FRect viewport_compute_dest_rect(const Viewport *vp, int win_w, int win_h, int img_w, int img_h);
 

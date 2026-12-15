@@ -31,10 +31,12 @@ typedef struct {
     // Modos de lectura
     bool manga_mode;
     bool dual_page_mode;
-    bool night_mode; // Modo lectura nocturna (invierte páginas para lectura cómoda)
+    bool night_mode;        // Modo lectura nocturna (invierte páginas para lectura cómoda)
 
     int esc_press_count;
     CascadeView cascade;
+    bool cursor_hidden;     // Estado del cursor hidden en modo lectura
+    bool cursor_moved;
     char current_source_path[BROWSER_MAX_PATH];
 } AppController;
 
@@ -45,5 +47,8 @@ void app_restore_last_session(AppController *app);
 bool app_open_path(AppController *app, const char *target_path);
 void app_handle_event(AppController *app, const SDL_Event *event);
 void app_render(AppController *app);
+
+void app_show_welcome_screen(AppController *app);
+void app_toggle_library_view(AppController *app);
 
 #endif

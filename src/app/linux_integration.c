@@ -1,6 +1,6 @@
 #include "app/linux_integration.h"
 #include "ui/browser_overlay.h"
-
+#include "version.h"
 #if defined LINUX_OS
 
 #include <SDL3/SDL.h>
@@ -261,15 +261,16 @@ static void setup_desktop_icon_and_entry(const char *src_icon_path)
                                    "[Desktop Entry]\n"
                                    "Type=Application\n"
                                    "Name=Manga Reader\n"
-                                   "Comment=Visor portable de manga, comics y libros electronicos\n"
-                                   "Exec=\"%s\"\n"
-                                   "Icon=\"%s\"\n"
-                                   "Path=\"%s\"\n"
+                                   "Comment=Visor portable de manga, comics y libros electronicos v%s \n"
+                                   "X-AppImage-Version=%s\n"
+                                   "Exec=%s %%U\n"
+                                   "Icon=%s\n"
+                                   "Path=%s\n"
                                    "Terminal=false\n"
                                    "Categories=Graphics;Viewer;\n"
                                    "MimeType=application/vnd.comicbook+zip;application/vnd.comicbook-rar;application/pdf;application/epub+zip;\n"
                                    "StartupWMClass=manga_reader\n",
-                                   appimage_path, dst_icon,appimage_path);
+                                   APP_VERSION_STRING, APP_VERSION_STRING,appimage_path, dst_icon,appimage_path);
             if (len > 0 && (size_t)len < sizeof(content))
                 SDL_SaveFile(desktop_file, content, (size_t)len);
         }
