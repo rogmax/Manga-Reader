@@ -21,6 +21,7 @@ Manga Reader_Linux_v*/
 config.json
 launch.json
 realese.txt
+clean_pc.bat
 TempCache/
 
 # Entornos y editores (VS Code, CLion, Visual Studio)
