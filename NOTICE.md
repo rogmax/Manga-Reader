@@ -1,13 +1,13 @@
 # Third-Party Notices & Attributions
 
-## Visual Assets (`assets/`)
+## Visual Assets & Typography (`assets/`)
 
 * **Welcome Screen Mascot & Application Icon:**
   Created by **rogmax** for *Manga Reader* (AI-assisted artwork). Provided for use with official builds and forks of this project.
 * **UI Folder Icons:**
   [Open folder](https://flaticon.com) and [Upload folder](https://flaticon.com) icons created by **NajmunNahar - Flaticon**, used under the Flaticon Free License with attribution.
-* **Custom Fonts (Optional):**
-  No third-party font files are bundled in this repository. Users may place their own `.ttf` font inside `assets/` for custom/CJK typography support.
+* **CJK / Unicode Typography (`assets/DroidSansFallback.ttf`):**
+  **Droid Sans Fallback** — Copyright (c) 2005-2008, The Android Open Source Project. Licensed under the **Apache License, Version 2.0**.
 
 ---
 

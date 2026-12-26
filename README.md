@@ -8,7 +8,7 @@ Visor de manga, cómics, imágenes (incluyendo animaciones en streaming) y libro
 
 - **Arquitectura de plugins desacoplada:** Los decodificadores de imagen, lectores de contenedores y el motor de animación (`anim_stream`) se cargan dinámicamente desde `plugins/` al iniciar.
 - **Reproducción animada en streaming (`anim_stream`):** Reproducción fluida en bucle infinito de imágenes animadas (`.webp`, `.gif`, `.avif`/`.avis` y `.jxl`) con consumo mínimo de RAM (decodificación fotograma a fotograma sin cargar toda la animación en memoria), disponible directamente en lectura desde carpetas o contenedores `.cbz`/`.zip`.
-- **Estantería visual asíncrona (`LibraryGrid`):** Navegación por carpetas y tomos con generación de miniaturas en segundo plano, caché persistente en disco y soporte opcional para fuentes Unicode/CJK (`SDL3_ttf`) colocando cualquier `.ttf` en `assets/`.
+- **Estantería visual asíncrona (`LibraryGrid`):** Navegación por carpetas y tomos con generación de miniaturas en segundo plano, caché persistente en disco y soporte nativo para fuentes Unicode/CJK (`SDL3_ttf` + `DroidSansFallback.ttf` incluida en `assets/`, personalizable con cualquier otro `.ttf`).
 - **Modos de lectura flexibles:**
   - **Modo Manga (`<-`)** y **Modo Occidental (`->`)** en lectura simple (`1P`) o doble página (`2P`).
   - **Modo Cascada / Webtoon (`C`):** Scroll vertical continuo entre páginas con ajuste automático al ancho.
@@ -88,7 +88,7 @@ Manga Reader/
 ├── decoders/         # Plugins decodificadores de imagen (8 formatos; 4 con streaming animado)
 ├── archives/         # Plugins de contenedores (libarchive y MuPDF)
 ├── tests/            # Pruebas unitarias y de integración con Unity + fff + CTest
-├── assets/           # Íconos de interfaz, app.ico, pantalla de bienvenida y fuente .ttf opcional
+├── assets/           # Íconos de interfaz, app.ico, pantalla de bienvenida y fuente CJK (DroidSansFallback.ttf)
 └── CMakeLists.txt    # Configuración de compilación, tests y empaquetado portable
 ```
 
@@ -97,4 +97,4 @@ Manga Reader/
 ## Licencia y atribuciones
 
 - **Código fuente:** Distribuido bajo la licencia [MIT](LICENSE).
-- **Recursos visuales y librerías de terceros:** Consulta [NOTICE.md](NOTICE.md) para ver las licencias de las librerías enlazadas (`SDL3`, `MuPDF`, `libarchive`, `Unity`, `fff`, etc.) y las atribuciones de los íconos de interfaz.
+- **Recursos visuales, tipografía y librerías de terceros:** Consulta [NOTICE.md](NOTICE.md) para ver las licencias de las librerías enlazadas (`SDL3`, `MuPDF`, `libarchive`, `Unity`, `fff`, etc.), la fuente `DroidSansFallback.ttf` y las atribuciones de los íconos de interfaz.
