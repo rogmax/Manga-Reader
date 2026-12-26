@@ -199,7 +199,7 @@ endif()
 
 # Solo en Windows: copiar todas las .dll a libs/, generar libs.manifest y hacer strip
 if(WIN32)
-      get_filename_component(TOOLCHAIN_BIN_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
+    get_filename_component(TOOLCHAIN_BIN_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
 
     set(EXTRA_RUNTIME_PATTERNS
         "libcrypto-3-x64.dll"
