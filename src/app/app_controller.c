@@ -112,10 +112,35 @@ bool app_init(AppController *app)
     app->night_mode = cfg.night_mode;
     app->page_view.night_mode = cfg.night_mode;
 
+    int win_w = 800;
+    int win_h = 800;
+
+    SDL_DisplayID primary_display = SDL_GetPrimaryDisplay();
+    if (primary_display != 0)
+    {
+        SDL_Rect usable = {0};
+        if (SDL_GetDisplayUsableBounds(primary_display, &usable) && usable.h > 0)
+        {
+            win_h = usable.h - (usable.h / 5);
+            if (win_h < 400)
+                win_h = 400; // Mínimo de seguridad en pantallas muy pequeñas
+            win_w = win_h;
+        }
+    }
+
     app->window = SDL_CreateWindow(
         DEFUALT_APP_LEGEND,
-        1024, 768,
+        win_w, win_h,
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (!app->window)
+    {
+        app_destroy(app);
+        return false;
+    }
+
+    // Centrar la ventana en el área utilizable del monitor
+    SDL_SetWindowPosition(app->window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+
     if (!app->window)
     {
         app_destroy(app);
@@ -223,10 +248,15 @@ bool app_open_path(AppController *app, const char *target_path)
     app->esc_press_count = 0;
 
     SDL_PathInfo info;
-    bool is_dir = (SDL_GetPathInfo(target_path, &info) && info.type == SDL_PATHTYPE_DIRECTORY);
+    if (!SDL_GetPathInfo(target_path, &info))
+    {
+        SDL_SetWindowTitle(app->window, "Manga Reader - No se encontro el archivo");
+        return false;
+    }
 
-    // 1. Si es una carpeta que contiene subcarpetas (ej. carpeta de serie con cover.jpg + capítulos),
-    // abrir la cuadrícula visual para navegar sus directorios
+    bool is_dir = (info.type == SDL_PATHTYPE_DIRECTORY);
+
+    // 1. Si es una carpeta que contiene subcarpetas, abrir la estantería visual
     if (is_dir && dir_has_subdirectories(target_path))
     {
         SDL_strlcpy(app->current_source_path, target_path, sizeof(app->current_source_path));
@@ -234,7 +264,34 @@ bool app_open_path(AppController *app, const char *target_path)
         return true;
     }
 
-    // 2. Si es un tomo (.cbz/.pdf), una imagen suelta, o una carpeta solo con imágenes (capítulo)
+    // 2. Si es un archivo contenedor (.rar, .cbz, .pdf, etc.), verificar integridad antes de cerrar lo actual
+    if (!is_dir && archive_manager_supports_file(&app->archives, target_path))
+    {
+        ArchiveStatus st = archive_manager_probe_file(&app->archives, target_path);
+        if (st != ARCHIVE_STATUS_OK)
+        {
+            const char *reason = (st == ARCHIVE_STATUS_ENCRYPTED) ? "Archivo cifrado (con contraseña)"
+                               : (st == ARCHIVE_STATUS_CORRUPT)   ? "Archivo corrupto o dañado"
+                               : (st == ARCHIVE_STATUS_EMPTY)     ? "Archivo vacío (sin imágenes)"
+                                                                  : "Formato o plugin no disponible";
+
+            char err_title[512];
+            SDL_snprintf(err_title, sizeof(err_title), "Manga Reader - %s: %s",
+                         reason, path_get_filename(target_path));
+            SDL_SetWindowTitle(app->window, err_title);
+
+            // Si no había nada abierto aún, abrir la carpeta en la biblioteca señalando el archivo
+            if (app->gallery.count <= 0)
+            {
+                char parent[BROWSER_MAX_PATH];
+                extract_parent_path(target_path, parent, sizeof(parent));
+                library_grid_open_dir(&app->library, parent, path_get_filename(target_path));
+            }
+            return false;
+        }
+    }
+
+    // 3. Cargar tomo, imagen suelta o carpeta de imágenes
     prefetch_manager_reset(&app->prefetch);
     cascade_view_reset(&app->cascade);
     if (gallery_load_from_file(&app->gallery, &app->plugins, &app->archives, target_path))
@@ -247,7 +304,7 @@ bool app_open_path(AppController *app, const char *target_path)
         return true;
     }
 
-    // 3. Si es una carpeta vacía o solo con tomos sin subcarpetas
+    // 4. Si es una carpeta vacía o solo con tomos sin subcarpetas
     if (is_dir)
     {
         SDL_strlcpy(app->current_source_path, target_path, sizeof(app->current_source_path));
@@ -255,8 +312,13 @@ bool app_open_path(AppController *app, const char *target_path)
         return true;
     }
 
+    char err_title[512];
+    SDL_snprintf(err_title, sizeof(err_title), "Manga Reader - Archivo no compatible o dañado: %s",
+                 path_get_filename(target_path));
+    SDL_SetWindowTitle(app->window, err_title);
     return false;
 }
+
 
 void app_toggle_library_view(AppController *app)
 {

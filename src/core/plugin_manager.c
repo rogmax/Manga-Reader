@@ -3,11 +3,12 @@
 #include <ctype.h>
 
 #if defined(_WIN32)
-#define PLUGIN_EXT ".dll"
+    #include <windows.h>
+    #define PLUGIN_EXT ".dll"
 #elif defined(__APPLE__)
-#define PLUGIN_EXT ".dylib"
+    #define PLUGIN_EXT ".dylib"
 #else
-#define PLUGIN_EXT ".so"
+    #define PLUGIN_EXT ".so"
 #endif
 
 #define PATH_BUFFER_SIZE 1024

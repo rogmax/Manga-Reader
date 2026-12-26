@@ -10,6 +10,13 @@ static SDL_Time get_file_mtime(const char *path);
 static ThumbCacheEntry *cache_lookup(LibraryGrid *lg, const char *path, SDL_Time mtime);
 static void cache_insert(LibraryGrid *lg, const char *path, SDL_Time mtime, SDL_Texture *tex, int w, int h);
 static void cache_destroy_all(LibraryGrid *lg);
+static bool compute_scrollbar_rects(
+    const LibraryGrid *lg,
+    int win_w,
+    int win_h,
+    SDL_FRect *out_track,
+    SDL_FRect *out_thumb,
+    float *out_max_scroll);
 
 static int natural_cmp_grid(const char *s1, const char *s2)
 {
@@ -253,7 +260,6 @@ static uint8_t *extract_cover_thumbnail(
     return thumb;
 }
 
-
 static int SDLCALL thumb_worker_fn(void *userdata)
 {
     LibraryGrid *lg = (LibraryGrid *)userdata;
@@ -311,6 +317,14 @@ static int SDLCALL thumb_worker_fn(void *userdata)
             else
             {
                 lg->cards[target_idx].thumb_failed = true;
+                if (type == ENTRY_ARCHIVE && lg->am)
+                {
+                    lg->cards[target_idx].status = archive_manager_probe_file(lg->am, path_copy);
+                }
+                else
+                {
+                    lg->cards[target_idx].status = ARCHIVE_STATUS_CORRUPT;
+                }
             }
         }
         else
@@ -346,6 +360,7 @@ static void clear_cards_locked(LibraryGrid *lg)
     lg->count = 0;
     lg->selected_index = 0;
     lg->scroll_y = 0.0f;
+    lg->scrollbar_dragging = false;
 }
 
 void library_grid_init(LibraryGrid *lg, PluginManager *pm, const ArchiveManager *am)
@@ -610,9 +625,18 @@ bool library_grid_handle_event(
         case SDLK_KP_ENTER:
         case SDLK_SPACE:
         {
+
             if (lg->count <= 0)
                 return false;
+
             BrowserEntry sel = lg->cards[lg->selected_index].info;
+            if (sel.type == ENTRY_ARCHIVE &&
+                lg->cards[lg->selected_index].status != ARCHIVE_STATUS_OK &&
+                lg->cards[lg->selected_index].thumb_failed)
+            {
+                return false; // No cierra el grid ni intenta abrir un archivo roto/cifrado
+            }
+
             if (sel.type == ENTRY_PARENT_DIR)
             {
                 library_grid_open_dir(lg, sel.full_path, path_get_filename(lg->current_dir));
@@ -643,11 +667,67 @@ bool library_grid_handle_event(
             lg->scroll_y = max_scroll;
         return false;
     }
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    {
+        if (event->button.button == SDL_BUTTON_LEFT && lg->scrollbar_dragging)
+        {
+            lg->scrollbar_dragging = false;
+            return false;
+        }
+        break;
+    }
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     {
+
         float mx = (event->type == SDL_EVENT_MOUSE_MOTION) ? event->motion.x : event->button.x;
         float my = (event->type == SDL_EVENT_MOUSE_MOTION) ? event->motion.y : event->button.y;
+
+        SDL_FRect track, thumb;
+        float max_scroll = 0.0f;
+        if (compute_scrollbar_rects(lg, win_w, win_h, &track, &thumb, &max_scroll))
+        {
+            // Continuar arrastrando el thumb
+            if (event->type == SDL_EVENT_MOUSE_MOTION && lg->scrollbar_dragging)
+            {
+                float travel = track.h - thumb.h;
+                if (travel > 0.0f)
+                {
+                    float new_thumb_y = my - lg->scrollbar_drag_offset;
+                    float ratio = (new_thumb_y - track.y) / travel;
+                    if (ratio < 0.0f) ratio = 0.0f;
+                    if (ratio > 1.0f) ratio = 1.0f;
+                    lg->scroll_y = ratio * max_scroll;
+                }
+                return false;
+            }
+
+            // Clic izquierdo sobre la pista o el thumb de la barra
+            if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event->button.button == SDL_BUTTON_LEFT &&
+                mx >= track.x - 4.0f && mx <= track.x + track.w + 4.0f &&
+                my >= track.y && my <= track.y + track.h)
+            {
+                lg->scrollbar_dragging = true;
+                if (my >= thumb.y && my <= thumb.y + thumb.h)
+                {
+                    lg->scrollbar_drag_offset = my - thumb.y;
+                }
+                else
+                {
+                    // Salto directo al punto donde hiciste clic
+                    lg->scrollbar_drag_offset = thumb.h * 0.5f;
+                    float travel = track.h - thumb.h;
+                    float ratio = (travel > 0.0f) ? ((my - lg->scrollbar_drag_offset - track.y) / travel) : 0.0f;
+                    if (ratio < 0.0f) ratio = 0.0f;
+                    if (ratio > 1.0f) ratio = 1.0f;
+                    lg->scroll_y = ratio * max_scroll;
+                }
+                return false;
+            }
+        }
+
+        
         if (my > UI_GRID_HEADER_H && lg->count > 0)
         {
             float grid_w = (float)cols * UI_GRID_CARD_W + (float)(cols - 1) * UI_GRID_CARD_GAP;
@@ -671,6 +751,13 @@ bool library_grid_handle_event(
                         if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && event->button.button == SDL_BUTTON_LEFT)
                         {
                             BrowserEntry sel = lg->cards[idx].info;
+                            if (sel.type == ENTRY_ARCHIVE &&
+                                lg->cards[idx].status != ARCHIVE_STATUS_OK &&
+                                lg->cards[idx].thumb_failed)
+                            {
+                                return false; // No cierra el grid ni intenta abrir un archivo roto/cifrado
+                            }
+
                             if (sel.type == ENTRY_PARENT_DIR)
                             {
                                 library_grid_open_dir(lg, sel.full_path, path_get_filename(lg->current_dir));
@@ -945,7 +1032,20 @@ void library_grid_render(LibraryGrid *lg, SDL_Renderer *renderer, int win_w, int
         }
         else if (card->thumb_failed)
         {
-            if (lg->icon_folder)
+            if (card->info.type == ENTRY_ARCHIVE && card->status != ARCHIVE_STATUS_OK)
+            {
+                const char *err_label = (card->status == ARCHIVE_STATUS_ENCRYPTED) ? "Cifrado"
+                                        : (card->status == ARCHIVE_STATUS_CORRUPT) ? "Corrupto"
+                                        : (card->status == ARCHIVE_STATUS_EMPTY)   ? "Vacío"
+                                                                                   : "No compatible";
+                int err_w = text_renderer_measure_width(&lg->text_ui, 0, err_label, strlen(err_label));
+                float err_x = cover_box.x + (cover_box.w - (float)err_w) * 0.5f;
+                text_renderer_draw(&lg->text_ui, renderer,
+                                   err_x,
+                                   cover_box.y + cover_box.h * UI_GRID_FALLBACK_TEXT_Y,
+                                   0, col_badge, err_label);
+            }
+            else if (lg->icon_folder)
             {
                 draw_centered_icon(renderer, cover_box, lg->icon_folder, lg->icon_folder_w, lg->icon_folder_h);
             }
@@ -959,14 +1059,34 @@ void library_grid_render(LibraryGrid *lg, SDL_Renderer *renderer, int win_w, int
         }
 
         // Etiqueta de tipo en esquina superior izquierda
-        const char *tag = (card->info.type == ENTRY_DIRECTORY) ? "DIR" : (card->info.type == ENTRY_ARCHIVE) ? "TOMO"
-                                                                     : (card->info.type == ENTRY_IMAGE)     ? "IMG"
-                                                                                                            : "UP";
+        const char *tag = "UP";
+        if (card->info.type == ENTRY_DIRECTORY)
+            tag = "DIR";
+        else if (card->info.type == ENTRY_IMAGE)
+            tag = "IMG";
+        else if (card->info.type == ENTRY_ARCHIVE)
+        {
+            if (card->status == ARCHIVE_STATUS_ENCRYPTED)
+                tag = "CIFRADO";
+            else if (card->status == ARCHIVE_STATUS_CORRUPT)
+                tag = "DAÑADO";
+            else if (card->status == ARCHIVE_STATUS_UNSUPPORTED)
+                tag = "NO COMP";
+            else
+                tag = "TOMO";
+        }
+
         SDL_SetRenderDrawColor(renderer, UI_COL_BADGE_BG.r, UI_COL_BADGE_BG.g, UI_COL_BADGE_BG.b, UI_COL_BADGE_BG.a);
+
+        int tag_w = text_renderer_measure_width(&lg->text_ui, 0, tag, strlen(tag));
+        float badge_w = (float)tag_w + (UI_GRID_BADGE_TEXT_PAD_X * 2.0f);
+        if (badge_w < UI_GRID_BADGE_W)
+            badge_w = UI_GRID_BADGE_W;
+
         SDL_FRect badge_bg = {
             cover_box.x + UI_GRID_BADGE_OFFSET,
             cover_box.y + UI_GRID_BADGE_OFFSET,
-            UI_GRID_BADGE_W,
+            badge_w,
             UI_GRID_BADGE_H};
         SDL_RenderFillRect(renderer, &badge_bg);
         text_renderer_draw(&lg->text_ui, renderer,
@@ -994,6 +1114,21 @@ void library_grid_render(LibraryGrid *lg, SDL_Renderer *renderer, int win_w, int
     SDL_SetRenderDrawColor(renderer, UI_COL_HEADER_BG.r, UI_COL_HEADER_BG.g, UI_COL_HEADER_BG.b, UI_COL_HEADER_BG.a);
     SDL_FRect header = {0.0f, 0.0f, (float)win_w, UI_GRID_HEADER_H};
     SDL_RenderFillRect(renderer, &header);
+
+    // Barra de desplazamiento vertical (si el contenido supera el alto visible)
+    SDL_FRect sb_track, sb_thumb;
+    if (compute_scrollbar_rects(lg, win_w, win_h, &sb_track, &sb_thumb, NULL))
+    {
+        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 28);
+        SDL_RenderFillRect(renderer, &sb_track);
+
+        if (lg->scrollbar_dragging)
+            SDL_SetRenderDrawColor(renderer, UI_COL_CARD_BORDER.r, UI_COL_CARD_BORDER.g, UI_COL_CARD_BORDER.b, 240);
+        else
+            SDL_SetRenderDrawColor(renderer, 190, 195, 210, 180);
+
+        SDL_RenderFillRect(renderer, &sb_thumb);
+    }
 
     char title[BROWSER_MAX_PATH + 32];
     SDL_snprintf(title, sizeof(title), "Biblioteca: %s", lg->current_dir);
@@ -1085,4 +1220,55 @@ static void cache_destroy_all(LibraryGrid *lg)
         }
     }
     lg->cache_count = 0;
+}
+
+static bool compute_scrollbar_rects(
+    const LibraryGrid *lg,
+    int win_w,
+    int win_h,
+    SDL_FRect *out_track,
+    SDL_FRect *out_thumb,
+    float *out_max_scroll)
+{
+    int cols = compute_columns(win_w);
+    int total_rows = (lg->count + cols - 1) / cols;
+    float view_h = (float)win_h - UI_GRID_HEADER_H;
+    float content_h = (float)total_rows * (UI_GRID_CARD_H + UI_GRID_CARD_GAP) + UI_GRID_CARD_GAP;
+
+    if (view_h <= 0.0f || content_h <= view_h)
+    {
+        if (out_max_scroll) *out_max_scroll = 0.0f;
+        return false;
+    }
+
+    float max_scroll = content_h - view_h;
+    if (out_max_scroll) *out_max_scroll = max_scroll;
+
+    float bar_w = 10.0f;
+    float margin = 4.0f;
+    SDL_FRect track = {
+        (float)win_w - bar_w - margin,
+        UI_GRID_HEADER_H + margin,
+        bar_w,
+        view_h - (margin * 2.0f)
+    };
+
+    float thumb_h = track.h * (view_h / content_h);
+    if (thumb_h < 32.0f) thumb_h = 32.0f;
+    if (thumb_h > track.h) thumb_h = track.h;
+
+    float ratio = (max_scroll > 0.0f) ? (lg->scroll_y / max_scroll) : 0.0f;
+    if (ratio < 0.0f) ratio = 0.0f;
+    if (ratio > 1.0f) ratio = 1.0f;
+
+    SDL_FRect thumb = {
+        track.x,
+        track.y + ratio * (track.h - thumb_h),
+        track.w,
+        thumb_h
+    };
+
+    if (out_track) *out_track = track;
+    if (out_thumb) *out_thumb = thumb;
+    return true;
 }

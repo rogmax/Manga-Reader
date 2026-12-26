@@ -4,6 +4,7 @@
 #include <ctype.h>
 
 #if defined(_WIN32)
+    #include <windows.h>
     #define PLUGIN_EXT ".dll"
 #elif defined(__APPLE__)
     #define PLUGIN_EXT ".dylib"
@@ -64,6 +65,7 @@ void archive_manager_init(ArchiveManager *am) {
     SDL_snprintf(plugins_dir, sizeof(plugins_dir), "%splugins", base_path);
 
 #if defined(_WIN32)
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
     const char *pattern = "archive_*.dll";
 #else
     const char *pattern = "archive_*.so";
@@ -88,7 +90,8 @@ void archive_manager_init(ArchiveManager *am) {
         ArchiveFreeListFn free_l_fn   = (ArchiveFreeListFn)SDL_LoadFunction(obj, "archive_plugin_free_list");
         ArchiveExtractMemFn ext_fn    = (ArchiveExtractMemFn)SDL_LoadFunction(obj, "archive_plugin_extract_memory");
         ArchiveFreeMemFn free_m_fn    = (ArchiveFreeMemFn)SDL_LoadFunction(obj, "archive_plugin_free_memory");
-
+        ArchiveProbeFn prove_arch_fn  = (ArchiveProbeFn)SDL_LoadFunction(obj, "archive_plugin_probe");
+        
         if (get_exts && list_fn && free_l_fn && ext_fn && free_m_fn) {
             LoadedArchivePlugin *slot = &am->items[am->count];
             slot->handle         = obj;
@@ -96,6 +99,8 @@ void archive_manager_init(ArchiveManager *am) {
             slot->free_list      = free_l_fn;
             slot->extract_memory = ext_fn;
             slot->free_memory    = free_m_fn;
+            slot->probe          =  prove_arch_fn;
+
             SDL_strlcpy(slot->extensions, get_exts(), sizeof(slot->extensions));
 
             SDL_Log("[OK] Plugin de contenedores cargado: %s -> (%s)", files[i], slot->extensions);
@@ -144,4 +149,20 @@ uint8_t* archive_manager_extract_to_memory(
 void archive_manager_free_memory(const ArchiveManager *am, const char *archive_path, uint8_t *buffer) {
     const LoadedArchivePlugin *p = find_archive_plugin(am, archive_path);
     if (p) p->free_memory(buffer);
+}
+
+ArchiveStatus archive_manager_probe_file(const ArchiveManager *am, const char *archive_path) {
+    const LoadedArchivePlugin *p = find_archive_plugin(am, archive_path);
+    if (!p) return ARCHIVE_STATUS_UNSUPPORTED;
+
+    if (p->probe) {
+        return p->probe(archive_path);
+    }
+
+    // Respaldo para plugins sin probe (ej. archive_pdf)
+    int count = 0;
+    char **entries = p->list_entries(archive_path, &count);
+    if (!entries) return ARCHIVE_STATUS_CORRUPT;
+    p->free_list(entries, count);
+    return (count > 0) ? ARCHIVE_STATUS_OK : ARCHIVE_STATUS_EMPTY;
 }

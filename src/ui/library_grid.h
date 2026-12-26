@@ -27,6 +27,7 @@ typedef struct {
     int thumb_h;
     bool thumb_requested;
     bool thumb_failed;
+    ArchiveStatus status; // Estado de diagnóstico (OK, ENCRYPTED, CORRUPT, etc.)
 } LibraryCard;
 
 typedef struct {
@@ -37,6 +38,9 @@ typedef struct {
     int count;
     int selected_index;
     float scroll_y;
+    bool scrollbar_dragging;
+    float scrollbar_drag_offset;
+
 
     // Caché persistente de miniaturas
     ThumbCacheEntry cache[THUMB_CACHE_MAX];

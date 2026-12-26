@@ -17,6 +17,7 @@ typedef struct {
     ArchiveFreeListFn free_list;
     ArchiveExtractMemFn extract_memory;
     ArchiveFreeMemFn free_memory;
+    ArchiveProbeFn probe; // Opcional: detecta cifrado, corrupción o vacío
 } LoadedArchivePlugin;
 
 typedef struct {
@@ -29,6 +30,9 @@ void archive_manager_destroy(ArchiveManager *am);
 
 // Verifica si la extensión corresponde a un contenedor soportado (.cbz, .cbr, .cb7, .zip, .rar, .7z)
 bool archive_manager_supports_file(const ArchiveManager *am, const char *filepath);
+
+// Inspecciona el estado real del contenedor (OK, cifrado, corrupto, vacío o sin plugin)
+ArchiveStatus archive_manager_probe_file(const ArchiveManager *am, const char *archive_path);
 
 // Lista todos los nombres de archivos internos dentro del tomo comprimido
 // Devuelve un arreglo terminado en NULL que debe liberarse con archive_free_list()
