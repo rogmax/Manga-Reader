@@ -199,44 +199,62 @@ endif()
 
 # Solo en Windows: copiar todas las .dll a libs/, generar libs.manifest y hacer strip
 if(WIN32)
-    install(CODE [[
-        file(GLOB PLUGIN_DLLS "${CMAKE_INSTALL_PREFIX}/plugins/*.dll")
+      get_filename_component(TOOLCHAIN_BIN_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
+
+    set(EXTRA_RUNTIME_PATTERNS
+        "libcrypto-3-x64.dll"
+        "libcharset-*.dll"
+        "libmujs*.dll"
+    )
+
+    set(EXTRA_RUNTIME_GLOBS "")
+    foreach(PAT IN LISTS EXTRA_RUNTIME_PATTERNS)
+        list(APPEND EXTRA_RUNTIME_GLOBS "${TOOLCHAIN_BIN_DIR}/${PAT}")
+    endforeach()
+
+    install(CODE "
+        file(GLOB EXTRA_RUNTIME_DLLS ${EXTRA_RUNTIME_GLOBS})
+        file(GLOB PLUGIN_DLLS \"\${CMAKE_INSTALL_PREFIX}/plugins/*.dll\")
+
         file(GET_RUNTIME_DEPENDENCIES
             RESOLVED_DEPENDENCIES_VAR RESOLVED_DEPS
             UNRESOLVED_DEPENDENCIES_VAR UNRESOLVED_DEPS
-            EXECUTABLES "${CMAKE_INSTALL_PREFIX}/manga_reader.exe"
-            MODULES ${PLUGIN_DLLS}
-            DIRECTORIES "C:/msys64/ucrt64/bin"
-            PRE_EXCLUDE_REGEXES "api-ms-.*" "ext-ms-.*"
-            POST_EXCLUDE_REGEXES ".*[\\\\/][Ww][Ii][Nn][Dd][Oo][Ww][Ss][\\\\/][Ss][Yy][Ss][Tt][Ee][Mm]32[\\\\/].*"
+            EXECUTABLES \"\${CMAKE_INSTALL_PREFIX}/manga_reader.exe\"
+            MODULES \${PLUGIN_DLLS} \${EXTRA_RUNTIME_DLLS}
+            DIRECTORIES \"${TOOLCHAIN_BIN_DIR}\"
+            PRE_EXCLUDE_REGEXES \"api-ms-.*\" \"ext-ms-.*\"
+            POST_EXCLUDE_REGEXES \".*[\\\\\\\\/][Ww][Ii][Nn][Dd][Oo][Ww][Ss][\\\\\\\\/][Ss][Yy][Ss][Tt][Ee][Mm]32[\\\\\\\\/].*\"
         )
-        set(MANIFEST_FILES "")
-        foreach(DEP ${RESOLVED_DEPS})
+
+        list(APPEND RESOLVED_DEPS \${EXTRA_RUNTIME_DLLS})
+        list(REMOVE_DUPLICATES RESOLVED_DEPS)
+
+        set(MANIFEST_FILES \"\")
+        foreach(DEP IN LISTS RESOLVED_DEPS)
             file(INSTALL
-                DESTINATION "${CMAKE_INSTALL_PREFIX}/libs"
+                DESTINATION \"\${CMAKE_INSTALL_PREFIX}/libs\"
                 TYPE SHARED_LIBRARY
                 FOLLOW_SYMLINK_CHAIN
-                FILES "${DEP}"
+                FILES \"\${DEP}\"
             )
-            get_filename_component(DLL_NAME "${DEP}" NAME)
-            string(APPEND MANIFEST_FILES "  <file name=\"${DLL_NAME}\"/>\n")
+            get_filename_component(DLL_NAME \"\${DEP}\" NAME)
+            string(APPEND MANIFEST_FILES \"  <file name=\\\"\${DLL_NAME}\\\"/>\\n\")
         endforeach()
 
         string(ASCII 60 LT)
-        set(MAN_HEADER "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n${LT}assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">\n")
-        set(MAN_ID "  ${LT}assemblyIdentity type=\"win32\" name=\"libs\" version=\"1.0.0.0\" processorArchitecture=\"amd64\"/>\n")
-        file(WRITE "${CMAKE_INSTALL_PREFIX}/libs/libs.manifest" "${MAN_HEADER}${MAN_ID}${MANIFEST_FILES}${LT}/assembly>\n")
-
+        set(MAN_HEADER \"<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\" standalone=\\\"yes\\\"?>\\n\${LT}assembly xmlns=\\\"urn:schemas-microsoft-com:asm.v1\\\" manifestVersion=\\\"1.0\\\">\\n\")
+        set(MAN_ID \"  \${LT}assemblyIdentity type=\\\"win32\\\" name=\\\"libs\\\" version=\\\"1.0.0.0\\\" processorArchitecture=\\\"amd64\\\"/>\\n\")
+        file(WRITE \"\${CMAKE_INSTALL_PREFIX}/libs/libs.manifest\" \"\${MAN_HEADER}\${MAN_ID}\${MANIFEST_FILES}\${LT}/assembly>\\n\")
 
         file(GLOB STRIP_TARGETS
-            "${CMAKE_INSTALL_PREFIX}/*.exe"
-            "${CMAKE_INSTALL_PREFIX}/libs/*.dll"
-            "${CMAKE_INSTALL_PREFIX}/plugins/*.dll"
+            \"\${CMAKE_INSTALL_PREFIX}/*.exe\"
+            \"\${CMAKE_INSTALL_PREFIX}/libs/*.dll\"
+            \"\${CMAKE_INSTALL_PREFIX}/plugins/*.dll\"
         )
-        execute_process(COMMAND strip --strip-unneeded ${STRIP_TARGETS})
-    ]])
+        execute_process(COMMAND strip --strip-unneeded \${STRIP_TARGETS})
+    ")
 
-    elseif(UNIX AND NOT APPLE)
+elseif(UNIX AND NOT APPLE)
     install(CODE [[
         file(GLOB PLUGIN_SOS "${CMAKE_INSTALL_PREFIX}/plugins/*.so")
         file(GET_RUNTIME_DEPENDENCIES
